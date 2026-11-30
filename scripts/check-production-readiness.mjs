@@ -43,20 +43,22 @@ export async function checkProduction({fetcher=fetch,base=PRODUCTION}={}){
   assert.ok(!raw.includes('"'+forbidden+'"'),'Public API exposed private field '+forbidden);
  }
 
- for(const path of ['/api/auth/me','/api/users','/api/members']){
+ for(const path of ['/api/auth/me','/api/users','/api/members','/api/registrations']){
   const response=await get(fetcher,base,path);
   assert.equal(response.status,401,'Anonymous access not denied: '+path);
  }
 
- for(const path of ['/about/','/join/']){
+ for(const path of ['/about/','/join/','/register/']){
   const response=await get(fetcher,base,path);
   assert.equal(response.status,200,'Public page unreachable: '+path);
   const html=await response.text();
   assert.ok(html.includes('<html')&&html.includes('GRIZZLY'),
    'Public page unexpectedly missing expected HTML: '+path);
+  if(path==='/register/')assert.ok(html.includes('РЕЄСТРАЦІЯ GRIZZLY'),
+   'Registration page missing its public heading');
  }
 
- return {passed:true,readOnlyRequests:7,base};
+ return {passed:true,readOnlyRequests:9,base};
 }
 
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
