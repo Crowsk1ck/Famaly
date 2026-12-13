@@ -13,7 +13,7 @@ const api=async(path,options={})=>{
  const r=await fetch(path,{...options,credentials:'same-origin',headers:{'x-grizzly-client':'1',...(options.body?{'content-type':'application/json'}:{}),...(token?{'x-capt-edit-token':token}:{})}});
  const d=await r.json();if(!r.ok)throw Error(d.error||'Помилка запиту');return d;
 };
-let strategyId=null,editAllowed=true,objects=[],selected=null,tool='select',color='#60a5fa',zoom=1,origin=null,ghost=null,backgroundUrl=null,panOrigin=null,cameraX=0,cameraY=0,canCreate=false;
+let strategyId=null,editAllowed=true,objects=[],selected=null,tool='select',color='#60a5fa',zoom=1,origin=null,ghost=null,backgroundUrl=null,panOrigin=null,cameraX=0,cameraY=0,canCreate=false,drawingStroke=null;
 const view=$('#map'),layer=$('#objects'),draft=$('#draft');
 const message=s=>$('#notice').textContent=s;
 const phase=()=>$('#phase').value;
@@ -23,6 +23,13 @@ const labelText=(s)=>String(s||'').slice(0,90);
 function paintItem(o,into=layer){
  const x=pct(o.x,'x'),y=pct(o.y,'y'),x2=pct(o.x2??o.x,'x'),y2=pct(o.y2??o.y,'y');
  let g=el('g',{'data-id':o.id}),shape,stroke=o.color||'#60a5fa';
+ if(o.type==='pen'){
+  const points=Array.isArray(o.points)?o.points:[];
+  if(points.length){const pathData=points.map((p,i)=>(i?'L':'M')+pct(p.x,'x')+' '+pct(p.y,'y')).join(' ');
+   g.append(el('path',{d:pathData,fill:'none',stroke,'stroke-width':o.width||3,'stroke-linecap':'round','stroke-linejoin':'round','pointer-events':'stroke'}));
+   if(into===layer)g.append(el('path',{d:pathData,fill:'none',stroke:'transparent','stroke-width':Math.max(14,(o.width||3)*2),'stroke-linecap':'round','pointer-events':'stroke'}));
+  }
+ }
  if(o.type==='marker'){shape=el('circle',{cx:x,cy:y,r:12,fill:stroke,stroke:'#111827','stroke-width':3});g.append(shape);g.append(el('circle',{cx:x,cy:y,r:3,fill:'#fff'}))}
  if(o.type==='line'||o.type==='arrow'){shape=el('line',{x1:x,y1:y,x2,y2,stroke,'stroke-width':o.width||3,'stroke-linecap':'round'});if(o.type==='arrow')shape.setAttribute('marker-end','url(#arrowHead)');shape.setAttribute('pointer-events','stroke');g.append(shape);g.append(el('line',{x1:x,y1:y,x2,y2,stroke:'transparent','stroke-width':Math.max(14,(o.width||3)*2),'pointer-events':'stroke'}))}
  if(o.type==='circle'){const radius=Math.hypot(x2-x,y2-y);shape=el('circle',{cx:x,cy:y,r:Math.max(2,radius),stroke,'stroke-width':o.width||3,fill:stroke,'fill-opacity':'.10'});g.append(shape)}
@@ -35,7 +42,7 @@ function paintItem(o,into=layer){
  if(o.id===selected){g.setAttribute('opacity','.9');g.append(el('circle',{cx:x,cy:y,r:18,stroke:'#fff','stroke-width':1,'stroke-dasharray':'4 4',fill:'none'}))}
  into.append(g);
 }
-function redraw(){layer.replaceChildren();for(const o of objects.filter(o=>(o.phase||'preparation')===phase()))paintItem(o);$('#count').textContent=objects.length+' об’єктів';}
+function redraw(){layer.replaceChildren();for(const o of objects.filter(o=>(o.phase||'preparation')===phase()))paintItem(o);if(drawingStroke) {draft.replaceChildren();paintItem(drawingStroke,draft)}$('#count').textContent=objects.length+' об’єктів';}
 function pick(id){selected=id;redraw()}
 function removeObject(id){
  if(!editAllowed)return message('Немає прав змінювати цю стратегію');
@@ -56,12 +63,12 @@ function applyZoom(){
  view.setAttribute('viewBox',cameraX+' '+cameraY+' '+w+' '+h);
  $('#zoomLevel').textContent=Math.round(zoom*100)+'%';
 }
-function setTool(t){tool=t;view.dataset.tool=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('selected',b.dataset.tool===t));message(t==='erase'?'Гумка: натисни на об’єкт, щоб видалити. Потім натисни «Зберегти».':t==='select'?'Натисни на об’єкт, потім «Видалити» або клавішу Delete.':t==='marker'||t==='text'?'Натисніть місце на карті':'Протягніть мишкою, щоб намалювати об’єкт');}
+function setTool(t){tool=t;view.dataset.tool=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('selected',b.dataset.tool===t));message(t==='erase'?'Гумка: натисни на об’єкт, щоб видалити. Потім натисни «Зберегти».':t==='select'?'Натисни на об’єкт, потім «Видалити» або клавішу Delete.':t==='pen'?'Маркер: затисни ліву кнопку та малюй по карті. Після завершення натисни «Зберегти».':t==='marker'||t==='text'?'Натисніть місце на карті':'Протягніть мишкою, щоб намалювати об’єкт');}
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{color=b.dataset.color;document.querySelectorAll('[data-color]').forEach(x=>x.classList.toggle('current',x===b))});
 for(const id of ['width','spread','radius'])$('#'+id).oninput=e=>$('#'+id+'Out').textContent=e.target.value+(id==='spread'?'°':'');
 $('#deleteObject').onclick=()=>{if(selected)return removeObject(selected);setTool('erase')};
-window.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;if(e.key==='Delete'||e.key==='Backspace')$('#deleteObject').click();if(e.key==='Escape'){origin=null;clearDraft();pick(null)}});
+window.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;if(e.key==='Delete'||e.key==='Backspace')$('#deleteObject').click();if(e.key==='Escape'){origin=null;drawingStroke=null;clearDraft();pick(null)}});
 const draftItem=(start,end)=>{
  const base={id:'preview',type:tool,x:start.x,y:start.y,x2:end.x,y2:end.y,color,label:'',phase:phase(),width:+$('#width').value,spread:+$('#spread').value,radius:+$('#radius').value/1000,angle:Math.atan2((end.y-start.y)*650,(end.x-start.x)*1000)*180/Math.PI};
  draft.replaceChildren();paintItem(base,draft);
@@ -74,22 +81,44 @@ view.addEventListener('pointerdown',e=>{
  if(tool==='erase'){if(target?.getAttribute('data-id'))removeObject(target.getAttribute('data-id'));else message('Гумка: натисни прямо на мітку, стрілку чи сектор');return}
  if(tool==='select'){pick(target?.getAttribute('data-id')||null);return}
  const p=coords(e);
+ if(tool==='pen'){
+  if(objects.length>=300)return message('Досягнуто ліміту 300 позначок');
+  drawingStroke={id:crypto.randomUUID(),type:'pen',x:p.x,y:p.y,x2:p.x,y2:p.y,phase:phase(),color,width:Number($('#width').value),label:'',points:[p]};
+  selected=null;
+  try{view.setPointerCapture(e.pointerId)}catch{}
+  redraw();return;
+ }
  if(tool==='marker'||tool==='text'){let label='';if(tool==='text'){label=prompt('Підпис на карті','Позиція')||'';if(!label)return}
  objects.push({id:crypto.randomUUID(),type:tool,x:p.x,y:p.y,x2:p.x,y2:p.y,color,label,phase:phase(),width:+$('#width').value});redraw();return}
  origin=p;try{view.setPointerCapture(e.pointerId)}catch{}
 });
 view.addEventListener('pointermove',e=>{
  if(panOrigin){const bounds=view.getBoundingClientRect();const scaleX=(1000/zoom)/(bounds.width||1),scaleY=(650/zoom)/(bounds.height||1);cameraX=panOrigin.oldX-(e.clientX-panOrigin.x)*scaleX;cameraY=panOrigin.oldY-(e.clientY-panOrigin.y)*scaleY;applyZoom();return}
+ if(drawingStroke){
+  const p=coords(e),points=drawingStroke.points,last=points[points.length-1];
+  if(points.length<300&&Math.hypot((p.x-last.x)*1000,(p.y-last.y)*650)>=3){points.push(p);drawingStroke.x2=p.x;drawingStroke.y2=p.y;redraw()}
+  return;
+ }
  if(origin)draftItem(origin,coords(e))
 });
 view.addEventListener('pointerup',e=>{
  if(panOrigin){panOrigin=null;return}
+ if(drawingStroke){
+  const stroke=drawingStroke;drawingStroke=null;
+  const end=coords(e),last=stroke.points[stroke.points.length-1];
+  if(stroke.points.length<300&&Math.hypot((end.x-last.x)*1000,(end.y-last.y)*650)>=3)stroke.points.push(end);
+  if(stroke.points.length===1){const p=stroke.points[0];stroke.points.push({x:Math.min(1,p.x+.002),y:p.y})}
+  stroke.x2=stroke.points[stroke.points.length-1].x;stroke.y2=stroke.points[stroke.points.length-1].y;
+  // Round coordinates to bound payload size and keep SVG accurate across screen sizes.
+  stroke.points=stroke.points.map(p=>({x:Math.round(p.x*10000)/10000,y:Math.round(p.y*10000)/10000}));
+  objects.push(stroke);clearDraft();redraw();message('Маркер намальовано. Натисни «Зберегти».');return;
+ }
  if(!origin)return;
  const end=coords(e),start=origin;origin=null;clearDraft();
  const distance=Math.hypot((end.x-start.x)*1000,(end.y-start.y)*650);if(distance<5)return;
  objects.push({id:crypto.randomUUID(),type:tool,x:start.x,y:start.y,x2:end.x,y2:end.y,color,label:'',phase:phase(),width:+$('#width').value,spread:+$('#spread').value,radius:+$('#radius').value/1000,angle:Math.atan2((end.y-start.y)*650,(end.x-start.x)*1000)*180/Math.PI});redraw()
 });
-view.addEventListener('pointercancel',()=>{origin=null;panOrigin=null;clearDraft()});
+view.addEventListener('pointercancel',()=>{origin=null;panOrigin=null;drawingStroke=null;clearDraft()});
 document.querySelectorAll('[data-phase]').forEach(b=>b.onclick=()=>{$('#phase').value=b.dataset.phase;syncPhase()});
 function syncPhase(){selected=null;document.querySelectorAll('[data-phase]').forEach(b=>b.classList.toggle('active',b.dataset.phase===phase()));redraw()}
 $('#phase').onchange=syncPhase;
@@ -119,9 +148,9 @@ async function save(){if(!editAllowed)return message('Недостатньо п�
 if(r.editToken){try{localStorage.setItem('capt-edit-'+strategyId,r.editToken)}catch{}}
 history.replaceState(null,'','/tactics/?id='+encodeURIComponent(strategyId)+(r.editToken?'#edit='+r.editToken:(tokenFor(strategyId)?'#edit='+tokenFor(strategyId):'')));$('#current').textContent=d.title;message('Стратегію збережено')}catch(e){message(e.message)}}
 $('#saveStrategy').onclick=save;
-function reset(){strategyId=null;objects=[];selected=null;editAllowed=canCreate;history.replaceState(null,'','/tactics/');$('#mapUrl').value='';setMap('');$('#name').value='Нова CAPT стратегія';$('#description').value='';$('#location').value='church';$('#phase').value='preparation';$('#current').textContent='Нова стратегія';$('#saveStrategy').disabled=!editAllowed;syncPhase();redraw();message('Створюється нова стратегія')}
+function reset(){strategyId=null;objects=[];selected=null;drawingStroke=null;clearDraft();editAllowed=canCreate;history.replaceState(null,'','/tactics/');$('#mapUrl').value='';setMap('');$('#name').value='Нова CAPT стратегія';$('#description').value='';$('#location').value='church';$('#phase').value='preparation';$('#current').textContent='Нова стратегія';$('#saveStrategy').disabled=!editAllowed;syncPhase();redraw();message('Створюється нова стратегія')}
 $('#newStrategy').onclick=reset;
-async function load(id){try{const d=await api('/api/tactics/'+id);const s=d.item;strategyId=id;const editToken=tokenFor(id);history.replaceState(null,'','/tactics/?id='+encodeURIComponent(id)+(editToken?'#edit='+editToken:''));editAllowed=d.canEdit;objects=s.layers||[];$('#mapUrl').value=s.map_url||'';setMap(s.map_url||'');selected=null;$('#name').value=s.title;$('#location').value=s.location;$('#description').value=s.description;$('#phase').value=s.phase;$('#current').textContent=s.title;syncPhase();redraw();$('#saveStrategy').disabled=!editAllowed;$('#library').close();message(editAllowed?'Стратегію завантажено':'Режим перегляду')}catch(e){message(e.message)}}
+async function load(id){try{drawingStroke=null;clearDraft();const d=await api('/api/tactics/'+id);const s=d.item;strategyId=id;const editToken=tokenFor(id);history.replaceState(null,'','/tactics/?id='+encodeURIComponent(id)+(editToken?'#edit='+editToken:''));editAllowed=d.canEdit;objects=s.layers||[];$('#mapUrl').value=s.map_url||'';setMap(s.map_url||'');selected=null;$('#name').value=s.title;$('#location').value=s.location;$('#description').value=s.description;$('#phase').value=s.phase;$('#current').textContent=s.title;syncPhase();redraw();$('#saveStrategy').disabled=!editAllowed;$('#library').close();message(editAllowed?'Стратегію завантажено':'Режим перегляду')}catch(e){message(e.message)}}
 $('#openStrategy').onclick=async()=>{try{const d=await api('/api/tactics');const root=$('#libraryItems');root.replaceChildren();for(const item of d.items){const row=document.createElement('div');row.className='library-row';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=item.title;const sub=document.createElement('p');sub.textContent=item.location+' · '+new Date(item.updated_at).toLocaleString('uk-UA');info.append(title,sub);const btn=document.createElement('button');btn.textContent='Відкрити';btn.onclick=()=>load(item.id);row.append(info,btn);root.append(row)}if(!d.items.length)root.textContent='Поки немає стратегій';$('#library').showModal()}catch(e){message(e.message)}};
 $('#closeLibrary').onclick=()=>$('#library').close();
 $('#copyLink').onclick=async()=>{if(!strategyId)return message('Спочатку збережіть стратегію');const editToken=tokenFor(strategyId);const link=location.origin+'/tactics/?id='+encodeURIComponent(strategyId)+(editToken?'#edit='+editToken:'');try{await navigator.clipboard.writeText(link);message('Посилання на стратегію скопійовано')}catch{prompt('Скопіюйте посилання:',link)}};
