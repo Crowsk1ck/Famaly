@@ -49,7 +49,7 @@ test('public gallery sorting only uses fields in the public whitelist',()=>{
  assert.match(backend,/evidence:r\.evidence,created_at:r\.created_at,extra:/);
 });
 
-test('deployment runs tests and only permits reviewed migrations after private D1 backup',()=>{
+test('deployment runs tests and only permits reviewed migrations after verified D1 Time Travel',()=>{
  assert.match(deploy,/npm test/);
  assert.match(deploy,/wrangler deploy/);
  assert.match(deploy,/grizzly-production-deploy/);
@@ -61,9 +61,11 @@ test('deployment runs tests and only permits reviewed migrations after private D
  assert.match(deploy,/0011_capt_strategies\.sql/);
  assert.match(deploy,/0012_capt_shared_maps\.sql/);
  assert.match(deploy,/verify-d1-restore\.py/);
- assert.match(deploy,/openssl enc -aes-256-cbc/);
- assert.match(deploy,/s3 cp/);
- assert.ok(deploy.indexOf('Backup D1 privately')<deploy.indexOf('Apply allowlisted D1 migration sequence'));
+ assert.match(deploy,/wrangler d1 time-travel info grizzly-db/);
+ assert.match(deploy,/wrangler d1 export grizzly-db --remote/);
+ assert.match(deploy,/Could not confirm a D1 Time Travel bookmark/);
+ assert.doesNotMatch(deploy,/GRIZZLY_BACKUP_R2_ACCESS_KEY_ID|AWS_ACCESS_KEY_ID|s3 cp/);
+ assert.ok(deploy.indexOf('Verify D1 Time Travel')<deploy.indexOf('Apply allowlisted D1 migration sequence'));
  assert.match(deploy,/migrations apply grizzly-db --remote/);
  assert.doesNotMatch(deploy,/wrangler d1 migrations apply [^\n]*--local/);
 });
