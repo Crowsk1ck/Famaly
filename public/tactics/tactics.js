@@ -4,7 +4,7 @@ const el=(tag,attrs={})=>{const e=document.createElementNS(ns,tag);for(const [k,
 const tokenFor=id=>{
  if(!id)return '';
  const fromLink=new URLSearchParams(location.hash.slice(1)).get('edit')||'';
- if(/^[a-f0-9]{64}$/.test(fromLink)){try{localStorage.setItem('capt-edit-'+id,fromLink)}catch{}return fromLink}
+ if(new URLSearchParams(location.search).get('id')===id&&/^[a-f0-9]{64}$/.test(fromLink)){try{localStorage.setItem('capt-edit-'+id,fromLink)}catch{}return fromLink}
  try{return localStorage.getItem('capt-edit-'+id)||''}catch{return ''}
 };
 const api=async(path,options={})=>{
