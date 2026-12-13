@@ -9,7 +9,7 @@ const mapUrlValid=v=>v===''||(/^https:\/\/i\.ibb\.co\/[a-zA-Z0-9/_-]+\.(?:png|jp
 // Every signed-in GRIZZLY member can draw on shared plans; only the author or leadership can delete.
 const canEdit=(u)=>Boolean(u?.id);
 const canDelete=(u,r)=>u?.role==='leader'||u?.role==='deputy'||Boolean(u?.id&&r?.created_by===u.id);
-function validate(data){
+export function validate(data){
  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Некоректний об’єкт стратегії');
  const title=trim(data.title,110),location=trim(data.location,40),description=trim(data.description,1500),phase=data.phase||'preparation',mapId=trim(data.map_id||'default',80),mapUrl=trim(data.map_url||'',500);
  if(!title||!locations.has(location)||!phases.has(phase)||!/^[a-z0-9_-]+$/i.test(mapId))throw Error('Некоректна назва, локація або етап');

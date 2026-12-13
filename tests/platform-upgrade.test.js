@@ -60,6 +60,7 @@ test('deployment runs tests and only permits reviewed migrations after verified 
  assert.match(deploy,/0010_planner\.sql/);
  assert.match(deploy,/0011_capt_strategies\.sql/);
  assert.match(deploy,/0012_capt_shared_maps\.sql/);
+ assert.match(deploy,/0013_capt_guest_limits\.sql/);
  assert.match(deploy,/verify-d1-restore\.py/);
  assert.match(deploy,/wrangler d1 time-travel info grizzly-db/);
  assert.match(deploy,/wrangler d1 export grizzly-db --remote/);

@@ -10,9 +10,9 @@ const sql=readFileSync(new URL('../migrations/0011_capt_strategies.sql',import.m
 const html=readFileSync(new URL('../public/tactics/index.html',import.meta.url),'utf8');
 const js=readFileSync(new URL('../public/tactics/tactics.js',import.meta.url),'utf8');
 const createDb=()=>({prepare(query){return {bind(){return this},async all(){return {results:[]}},async first(){return null},async run(){return {success:true}}}}});
-test('tactics are mounted only after session authentication',()=>{
+test('tactics route uses authenticated API or isolated guest API after session lookup',()=>{
  const auth=source.indexOf('const user=await auth(req,db)');
- const mount=source.indexOf('return tacticsApi(req,db,user)');
+ const mount=source.indexOf('return user?tacticsApi(req,db,user):guestTacticsApi(req,db)');
  assert.ok(auth>=0&&mount>auth);
 });
 test('tactics migration stores shared strategies with layers',()=>{

@@ -60,7 +60,7 @@ jobs:
           mapfile -t files < <(grep -Eo '[0-9]{4}_[A-Za-z0-9_-]+\.sql' /tmp/grizzly-d1-pending.txt | sort -u)
           for file in "${files[@]}"; do
             case "$file" in
-              0009_public_account_registration.sql|0010_planner.sql|0011_capt_strategies.sql|0012_capt_shared_maps.sql) ;;
+              0009_public_account_registration.sql|0010_planner.sql|0011_capt_strategies.sql|0012_capt_shared_maps.sql|0013_capt_guest_limits.sql) ;;
               *) echo "::error::Unexpected pending migration: $file"; exit 1 ;;
             esac
           done
