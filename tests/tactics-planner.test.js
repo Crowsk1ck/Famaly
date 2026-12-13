@@ -29,12 +29,12 @@ test('anonymous tactical API request is denied',async()=>{
  const response=await tacticsApi(new Request('https://grizzly-family.online/api/tactics'),createDb(),null);
  assert.equal(response.status,401);
 });
-test('member can view library but cannot create strategy',async()=>{
+test('signed-in member can view library and create strategy',async()=>{
  const db=createDb(),member={role:'member',id:'user-1'};
  const list=await tacticsApi(new Request('https://grizzly-family.online/api/tactics'),db,member);
  assert.equal(list.status,200);
  const post=await tacticsApi(new Request('https://grizzly-family.online/api/tactics',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title:'Test',location:'church',layers:[]})}),db,member);
- assert.equal(post.status,403);
+ assert.equal(post.status,201);
 });
 test('invalid coordinates are rejected before D1 insert',async()=>{
  const user={role:'leader',id:'leader-1'};
@@ -85,4 +85,24 @@ test('editor and Discord commands expose plan sharing and role restriction',()=>
  for(const id of ['copyLink','applyMap','mapUrl','resetCamera'])assert.ok(html.includes('id="'+id+'"'));
  assert.match(client,/new URLSearchParams\(location.search\)/);
  assert.match(bot,/CAPT_DISCORD_ROLE_IDS/);
+});
+
+test('member can edit any shared CAPT strategy but cannot delete another author’s strategy',async()=>{
+ const existing={id:'12345678-1234-1234-1234-123456789abc',title:'Тактика',location:'church',description:'',phase:'preparation',map_id:'default',map_url:'',layers_json:'[]',created_by:'other-member'};
+ const calls=[];
+ const db={prepare(sql){calls.push(sql);return {bind(){return this},async first(){return existing},async run(){return {success:true}}}}};
+ const member={id:'member-22',role:'member'},url='https://grizzly-family.online/api/tactics/'+existing.id;
+ const read=await tacticsApi(new Request(url),db,member);
+ assert.equal(read.status,200);
+ assert.equal((await read.json()).canEdit,true);
+ const update=await tacticsApi(new Request(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({title:'Оновлена тактика',location:'church',layers:[{type:'marker',x:.4,y:.5}]})}),db,member);
+ assert.equal(update.status,200);
+ assert.ok(calls.some(sql=>sql.includes('UPDATE capt_strategies')));
+ const remove=await tacticsApi(new Request(url,{method:'DELETE'}),db,member);
+ assert.equal(remove.status,403);
+ assert.ok(!calls.some(sql=>sql.includes('DELETE FROM capt_strategies')));
+});
+test('anonymous users still cannot draw or create strategies',async()=>{
+ const db=createDb(),request=new Request('https://grizzly-family.online/api/tactics',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+ assert.equal((await tacticsApi(request,db,null)).status,401);
 });

@@ -6,7 +6,9 @@ const locations=new Set(['muraveynik','church','factory','farm','motel','mirror'
 const types=new Set(['marker','line','arrow','circle','sector','text']);
 const phases=new Set(['preparation','attack','defense','rotation']);
 const mapUrlValid=v=>v===''||(/^https:\/\/i\.ibb\.co\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp)$/i.test(v)&&v.length<=500);
-const canEdit=(u,r)=>u.role==='leader'||u.role==='deputy'||(u.role==='head'&&r?.created_by===u.id);
+// Every signed-in GRIZZLY member can draw on shared plans; only the author or leadership can delete.
+const canEdit=(u)=>Boolean(u?.id);
+const canDelete=(u,r)=>u?.role==='leader'||u?.role==='deputy'||Boolean(u?.id&&r?.created_by===u.id);
 function validate(data){
  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Некоректний об’єкт стратегії');
  const title=trim(data.title,110),location=trim(data.location,40),description=trim(data.description,1500),phase=data.phase||'preparation',mapId=trim(data.map_id||'default',80),mapUrl=trim(data.map_url||'',500);
@@ -33,16 +35,15 @@ export async function tacticsApi(req,db,user){
  if(!user)return err(401,'Увійдіть у кабінет GRIZZLY');
  if(path==='/api/tactics'&&method==='GET'){
   const r=await db.prepare('SELECT id,title,location,map_id,map_url,description,phase,created_by,created_at,updated_at FROM capt_strategies ORDER BY updated_at DESC LIMIT 100').all();
-  return json({items:r.results||[],canCreate:['leader','deputy','head'].includes(user.role)});
+  return json({items:r.results||[],canCreate:true});
  }
  const id=path.match(/^\/api\/tactics\/([a-f0-9-]{36})$/)?.[1];
  if(id&&method==='GET'){
   const r=await db.prepare('SELECT * FROM capt_strategies WHERE id=?').bind(id).first();
   if(!r)return err(404,'Стратегію не знайдено');
-  return json({item:{...r,layers:JSON.parse(r.layers_json)},canEdit:canEdit(user,r)});
+  return json({item:{...r,layers:JSON.parse(r.layers_json)},canEdit:canEdit(user)});
  }
  if(path==='/api/tactics'&&method==='POST'){
-  if(!['leader','deputy','head'].includes(user.role))return err(403,'Недостатньо прав');
   let data;try{data=validate(await req.json())}catch(e){return err(400,e.message)}
   const id=crypto.randomUUID(),now=new Date().toISOString();
   await db.prepare('INSERT INTO capt_strategies (id,title,location,map_id,map_url,description,phase,layers_json,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
@@ -52,8 +53,9 @@ export async function tacticsApi(req,db,user){
  if(!id)return err(404,'Маршрут не знайдено');
  const row=await db.prepare('SELECT * FROM capt_strategies WHERE id=?').bind(id).first();
  if(!row)return err(404,'Стратегію не знайдено');
- if(!canEdit(user,row))return err(403,'Немає прав змінювати цю стратегію');
+ if(!canEdit(user))return err(403,'Немає прав змінювати цю стратегію');
  if(method==='DELETE'){
+  if(!canDelete(user,row))return err(403,'Видалення доступне лише автору або керівництву');
   await db.prepare('DELETE FROM capt_strategies WHERE id=?').bind(id).run();
   return json({ok:true});
  }
