@@ -24,7 +24,7 @@ function paintItem(o,into=layer){
  const x=pct(o.x,'x'),y=pct(o.y,'y'),x2=pct(o.x2??o.x,'x'),y2=pct(o.y2??o.y,'y');
  let g=el('g',{'data-id':o.id}),shape,stroke=o.color||'#60a5fa';
  if(o.type==='marker'){shape=el('circle',{cx:x,cy:y,r:12,fill:stroke,stroke:'#111827','stroke-width':3});g.append(shape);g.append(el('circle',{cx:x,cy:y,r:3,fill:'#fff'}))}
- if(o.type==='line'||o.type==='arrow'){shape=el('line',{x1:x,y1:y,x2,y2,stroke,'stroke-width':o.width||3,'stroke-linecap':'round'});if(o.type==='arrow')shape.setAttribute('marker-end','url(#arrowHead)');g.append(shape)}
+ if(o.type==='line'||o.type==='arrow'){shape=el('line',{x1:x,y1:y,x2,y2,stroke,'stroke-width':o.width||3,'stroke-linecap':'round'});if(o.type==='arrow')shape.setAttribute('marker-end','url(#arrowHead)');shape.setAttribute('pointer-events','stroke');g.append(shape);g.append(el('line',{x1:x,y1:y,x2,y2,stroke:'transparent','stroke-width':Math.max(14,(o.width||3)*2),'pointer-events':'stroke'}))}
  if(o.type==='circle'){const radius=Math.hypot(x2-x,y2-y);shape=el('circle',{cx:x,cy:y,r:Math.max(2,radius),stroke,'stroke-width':o.width||3,fill:stroke,'fill-opacity':'.10'});g.append(shape)}
  if(o.type==='sector'){const r=Math.max(15,Math.min(300,(o.radius||.15)*1000)),a=(o.angle||0)*Math.PI/180,half=(o.spread||35)*Math.PI/360;
  const ax=x+r*Math.cos(a-half),ay=y+r*Math.sin(a-half),bx=x+r*Math.cos(a+half),by=y+r*Math.sin(a+half);
@@ -37,6 +37,14 @@ function paintItem(o,into=layer){
 }
 function redraw(){layer.replaceChildren();for(const o of objects.filter(o=>(o.phase||'preparation')===phase()))paintItem(o);$('#count').textContent=objects.length+' об’єктів';}
 function pick(id){selected=id;redraw()}
+function removeObject(id){
+ if(!editAllowed)return message('Немає прав змінювати цю стратегію');
+ if(!id||!objects.some(o=>o.id===id))return message('Вибери мітку, лінію або сектор для видалення');
+ objects=objects.filter(o=>o.id!==id);
+ selected=null;
+ redraw();
+ message('Позначку видалено. Натисни «Зберегти», щоб зміни побачили інші.');
+}
 function clearDraft(){draft.replaceChildren();ghost=null}
 const MIN_ZOOM=.1,MAX_ZOOM=2.5;
 function applyZoom(){
@@ -48,11 +56,11 @@ function applyZoom(){
  view.setAttribute('viewBox',cameraX+' '+cameraY+' '+w+' '+h);
  $('#zoomLevel').textContent=Math.round(zoom*100)+'%';
 }
-function setTool(t){tool=t;view.dataset.tool=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('selected',b.dataset.tool===t));message(t==='select'?'Натисніть позначку для вибору':t==='marker'||t==='text'?'Натисніть місце на карті':'Протягніть мишкою, щоб намалювати об’єкт');}
+function setTool(t){tool=t;view.dataset.tool=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('selected',b.dataset.tool===t));message(t==='erase'?'Гумка: натисни на об’єкт, щоб видалити. Потім натисни «Зберегти».':t==='select'?'Натисни на об’єкт, потім «Видалити» або клавішу Delete.':t==='marker'||t==='text'?'Натисніть місце на карті':'Протягніть мишкою, щоб намалювати об’єкт');}
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{color=b.dataset.color;document.querySelectorAll('[data-color]').forEach(x=>x.classList.toggle('current',x===b))});
 for(const id of ['width','spread','radius'])$('#'+id).oninput=e=>$('#'+id+'Out').textContent=e.target.value+(id==='spread'?'°':'');
-$('#deleteObject').onclick=()=>{if(!editAllowed)return message('Перегляд без прав редагування');if(selected){objects=objects.filter(o=>o.id!==selected);selected=null;redraw()}};
+$('#deleteObject').onclick=()=>{if(selected)return removeObject(selected);setTool('erase')};
 window.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;if(e.key==='Delete'||e.key==='Backspace')$('#deleteObject').click();if(e.key==='Escape'){origin=null;clearDraft();pick(null)}});
 const draftItem=(start,end)=>{
  const base={id:'preview',type:tool,x:start.x,y:start.y,x2:end.x,y2:end.y,color,label:'',phase:phase(),width:+$('#width').value,spread:+$('#spread').value,radius:+$('#radius').value/1000,angle:Math.atan2((end.y-start.y)*650,(end.x-start.x)*1000)*180/Math.PI};
@@ -63,6 +71,7 @@ view.addEventListener('pointerdown',e=>{
  if(e.button===1||e.shiftKey){e.preventDefault();panOrigin={x:e.clientX,y:e.clientY,oldX:cameraX,oldY:cameraY};try{view.setPointerCapture(e.pointerId)}catch{}return}
  if(e.button!==0)return;
  const target=e.target.closest('[data-id]');
+ if(tool==='erase'){if(target?.getAttribute('data-id'))removeObject(target.getAttribute('data-id'));else message('Гумка: натисни прямо на мітку, стрілку чи сектор');return}
  if(tool==='select'){pick(target?.getAttribute('data-id')||null);return}
  const p=coords(e);
  if(tool==='marker'||tool==='text'){let label='';if(tool==='text'){label=prompt('Підпис на карті','Позиція')||'';if(!label)return}
