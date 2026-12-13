@@ -23,6 +23,15 @@ export async function fetchTactics(path,{base=BASE,secret=process.env.BOT_TACTIC
 /** Call from client.on('interactionCreate', interaction => handleTacticsCommand(interaction)) */
 export async function handleTacticsCommand(interaction){
  if(!interaction.isChatInputCommand()||!['capt-plans','capt-plan'].includes(interaction.commandName))return false;
+ // Fail closed until the intended guild and CAPT role IDs are configured.
+ const guild=process.env.CAPT_DISCORD_GUILD_ID;
+ const allowed=(process.env.CAPT_DISCORD_ROLE_IDS||'').split(',').map(s=>s.trim()).filter(Boolean);
+ const roles=interaction.member?.roles;
+ const memberRoles=Array.isArray(roles)?roles:(roles?.cache?Array.from(roles.cache.keys()):[]);
+ if(!guild||!allowed.length||interaction.guildId!==guild||!memberRoles.some(role=>allowed.includes(role))){
+  await interaction.reply({content:'Немає доступу до CAPT планувальника.',ephemeral:true});
+  return true;
+ }
  // Ephemeral by default. Keep strategy metadata out of public Discord channels.
  await interaction.deferReply({ephemeral:true});
  try{
