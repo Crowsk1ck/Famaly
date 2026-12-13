@@ -70,7 +70,7 @@ test('bot tactics endpoint refuses requests without signature',async()=>{
  assert.equal(response.status,401);
 });
 test('bot tactics endpoint supports signed GET and rejects writes',async()=>{
- const secret='A'.repeat(48),path='/api/bot/tactics',time=String(Date.now()),signature=createHmac('sha256',secret).update(time+'\\nGET\\n'+path).digest('hex');
+ const secret='A'.repeat(48),path='/api/bot/tactics',time=String(Date.now()),signature=createHmac('sha256',secret).update(time+'\nGET\n'+path).digest('hex');
  const env={BOT_TACTICS_SECRET:secret,DB:createDb()};
  const headers={'x-grizzly-timestamp':time,'x-grizzly-signature':signature};
  const good=await botTacticsApi(new Request('https://grizzly-family.online'+path,{headers}),env);
