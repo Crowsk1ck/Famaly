@@ -1,7 +1,18 @@
 'use strict';
 const $=s=>document.querySelector(s),ns='http://www.w3.org/2000/svg';
 const el=(tag,attrs={})=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e};
-const api=async(path,options={})=>{const r=await fetch(path,{credentials:'same-origin',headers:{'x-grizzly-client':'1',...(options.body?{'content-type':'application/json'}:{})},...options});const d=await r.json();if(!r.ok)throw Error(d.error||'Помилка запиту');return d};
+const tokenFor=id=>{
+ if(!id)return '';
+ const fromLink=new URLSearchParams(location.hash.slice(1)).get('edit')||'';
+ if(/^[a-f0-9]{64}$/.test(fromLink)){try{localStorage.setItem('capt-edit-'+id,fromLink)}catch{}return fromLink}
+ try{return localStorage.getItem('capt-edit-'+id)||''}catch{return ''}
+};
+const api=async(path,options={})=>{
+ const strategy=path.match(/^\/api\/tactics\/([a-f0-9-]{36})$/)?.[1];
+ const token=strategy?tokenFor(strategy):'';
+ const r=await fetch(path,{...options,credentials:'same-origin',headers:{'x-grizzly-client':'1',...(options.body?{'content-type':'application/json'}:{}),...(token?{'x-capt-edit-token':token}:{})}});
+ const d=await r.json();if(!r.ok)throw Error(d.error||'Помилка запиту');return d;
+};
 let strategyId=null,editAllowed=true,objects=[],selected=null,tool='select',color='#60a5fa',zoom=1,origin=null,ghost=null,backgroundUrl=null,panOrigin=null,cameraX=0,cameraY=0,canCreate=false;
 const view=$('#map'),layer=$('#objects'),draft=$('#draft');
 const message=s=>$('#notice').textContent=s;
@@ -95,12 +106,14 @@ function setMap(url){
 }
 $('#applyMap').onclick=()=>setMap($('#mapUrl').value.trim());
 function data(){return {title:$('#name').value.trim(),location:$('#location').value,description:$('#description').value,phase:phase(),map_id:'default',map_url:$('#mapUrl').value.trim(),layers:objects}}
-async function save(){if(!editAllowed)return message('Недостатньо прав');const d=data();if(!d.title)return message('Вкажіть назву');if(!mapUrlValid(d.map_url))return message('Неприпустиме посилання на карту');try{const r=await api(strategyId?'/api/tactics/'+strategyId:'/api/tactics',{method:strategyId?'PUT':'POST',body:JSON.stringify(d)});if(r.id)strategyId=r.id;history.replaceState(null,'','/tactics/?id='+encodeURIComponent(strategyId));$('#current').textContent=d.title;message('Стратегію збережено')}catch(e){message(e.message)}}
+async function save(){if(!editAllowed)return message('Недостатньо прав');const d=data();if(!d.title)return message('Вкажіть назву');if(!mapUrlValid(d.map_url))return message('Неприпустиме посилання на карту');try{const r=await api(strategyId?'/api/tactics/'+strategyId:'/api/tactics',{method:strategyId?'PUT':'POST',body:JSON.stringify(d)});if(r.id)strategyId=r.id;
+if(r.editToken){try{localStorage.setItem('capt-edit-'+strategyId,r.editToken)}catch{}}
+history.replaceState(null,'','/tactics/?id='+encodeURIComponent(strategyId)+(r.editToken?'#edit='+r.editToken:(tokenFor(strategyId)?'#edit='+tokenFor(strategyId):'')));$('#current').textContent=d.title;message('Стратегію збережено')}catch(e){message(e.message)}}
 $('#saveStrategy').onclick=save;
 function reset(){strategyId=null;objects=[];selected=null;editAllowed=canCreate;history.replaceState(null,'','/tactics/');$('#mapUrl').value='';setMap('');$('#name').value='Нова CAPT стратегія';$('#description').value='';$('#location').value='church';$('#phase').value='preparation';$('#current').textContent='Нова стратегія';$('#saveStrategy').disabled=!editAllowed;syncPhase();redraw();message('Створюється нова стратегія')}
 $('#newStrategy').onclick=reset;
-async function load(id){try{const d=await api('/api/tactics/'+id);const s=d.item;strategyId=id;history.replaceState(null,'','/tactics/?id='+encodeURIComponent(id));editAllowed=d.canEdit;objects=s.layers||[];$('#mapUrl').value=s.map_url||'';setMap(s.map_url||'');selected=null;$('#name').value=s.title;$('#location').value=s.location;$('#description').value=s.description;$('#phase').value=s.phase;$('#current').textContent=s.title;syncPhase();redraw();$('#saveStrategy').disabled=!editAllowed;$('#library').close();message(editAllowed?'Стратегію завантажено':'Режим перегляду')}catch(e){message(e.message)}}
+async function load(id){try{const d=await api('/api/tactics/'+id);const s=d.item;strategyId=id;const editToken=tokenFor(id);history.replaceState(null,'','/tactics/?id='+encodeURIComponent(id)+(editToken?'#edit='+editToken:''));editAllowed=d.canEdit;objects=s.layers||[];$('#mapUrl').value=s.map_url||'';setMap(s.map_url||'');selected=null;$('#name').value=s.title;$('#location').value=s.location;$('#description').value=s.description;$('#phase').value=s.phase;$('#current').textContent=s.title;syncPhase();redraw();$('#saveStrategy').disabled=!editAllowed;$('#library').close();message(editAllowed?'Стратегію завантажено':'Режим перегляду')}catch(e){message(e.message)}}
 $('#openStrategy').onclick=async()=>{try{const d=await api('/api/tactics');const root=$('#libraryItems');root.replaceChildren();for(const item of d.items){const row=document.createElement('div');row.className='library-row';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=item.title;const sub=document.createElement('p');sub.textContent=item.location+' · '+new Date(item.updated_at).toLocaleString('uk-UA');info.append(title,sub);const btn=document.createElement('button');btn.textContent='Відкрити';btn.onclick=()=>load(item.id);row.append(info,btn);root.append(row)}if(!d.items.length)root.textContent='Поки немає стратегій';$('#library').showModal()}catch(e){message(e.message)}};
 $('#closeLibrary').onclick=()=>$('#library').close();
-$('#copyLink').onclick=async()=>{if(!strategyId)return message('Спочатку збережіть стратегію');const link=location.origin+'/tactics/?id='+encodeURIComponent(strategyId);try{await navigator.clipboard.writeText(link);message('Посилання на стратегію скопійовано')}catch{prompt('Скопіюйте посилання:',link)}};
-(async()=>{try{const d=await api('/api/tactics');canCreate=d.canCreate;editAllowed=canCreate;const requested=new URLSearchParams(location.search).get('id');if(requested&&/^[a-f0-9-]{36}$/.test(requested))await load(requested);if(!requested)message(editAllowed?'Оберіть інструмент на панелі зліва':'Відкрийте бібліотеку для перегляду');$('#saveStrategy').disabled=!editAllowed}catch(e){editAllowed=false;$('#saveStrategy').disabled=true;message(e.message+' — увійдіть у кабінет GRIZZLY')}})();
+$('#copyLink').onclick=async()=>{if(!strategyId)return message('Спочатку збережіть стратегію');const editToken=tokenFor(strategyId);const link=location.origin+'/tactics/?id='+encodeURIComponent(strategyId)+(editToken?'#edit='+editToken:'');try{await navigator.clipboard.writeText(link);message('Посилання на стратегію скопійовано')}catch{prompt('Скопіюйте посилання:',link)}};
+(async()=>{try{const d=await api('/api/tactics');canCreate=d.canCreate;editAllowed=canCreate;const requested=new URLSearchParams(location.search).get('id');if(requested&&/^[a-f0-9-]{36}$/.test(requested))await load(requested);if(!requested)message(editAllowed?'Оберіть інструмент на панелі зліва':'Відкрийте бібліотеку для перегляду');$('#saveStrategy').disabled=!editAllowed}catch(e){editAllowed=false;$('#saveStrategy').disabled=true;message(e.message+' — оновіть сторінку або перевірте з’єднання')}})();
