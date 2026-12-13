@@ -4,6 +4,7 @@
  */
 'use strict';
 const CAPT_DEFAULT_MAPS=Object.freeze({
+  vzh:'/tactics/maps/vzh.webp',
   church:'/tactics/maps/church.webp',
   rockford:'/tactics/maps/rockford.webp',
   factory:'/tactics/maps/factory.webp',
@@ -14,6 +15,7 @@ const CAPT_DEFAULT_MAPS=Object.freeze({
   muraveynik:'/tactics/maps/muraveynik.webp'
 });
 const CAPT_MAPS_BY_LOCATION=Object.freeze({
+  vzh:'vzh',
   church:'church',
   rockford:'rockford',
   factory:'factory',

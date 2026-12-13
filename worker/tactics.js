@@ -2,7 +2,7 @@
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
 const err=(code,msg)=>json({error:msg},code);
 const trim=(v,n)=>String(v??'').trim().slice(0,n);
-const locations=new Set(['muraveynik','church','factory','farm','motel','mirror','paleto','pier','rebel','sandy','tatushka','windmills','yaki','other']);
+const locations=new Set(['vzh','rockford','muraveynik','church','factory','farm','motel','mirror','paleto','pier','rebel','sandy','tatushka','windmills','yaki','other']);
 const types=new Set(['marker','line','arrow','circle','sector','text','pen']);
 const phases=new Set(['preparation','attack','defense','rotation']);
 const mapUrlValid=v=>v===''||(/^https:\/\/i\.ibb\.co\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp)$/i.test(v)&&v.length<=500);
