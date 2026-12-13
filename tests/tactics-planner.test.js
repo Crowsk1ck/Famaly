@@ -12,8 +12,9 @@ const js=readFileSync(new URL('../public/tactics/tactics.js',import.meta.url),'u
 const createDb=()=>({prepare(query){return {bind(){return this},async all(){return {results:[]}},async first(){return null},async run(){return {success:true}}}}});
 test('tactics route uses authenticated API or isolated guest API after session lookup',()=>{
  const auth=source.indexOf('const user=await auth(req,db)');
- const mount=source.indexOf('return user?tacticsApi(req,db,user):guestTacticsApi(req,db)');
- assert.ok(auth>=0&&mount>auth);
+ const mount=source.indexOf('return tacticsUser?tacticsApi(req,db,tacticsUser):guestTacticsApi(req,db)');
+ assert.ok(mount>=0&&mount<auth,'Guest route should precede mandatory login');
+ assert.match(source,/try\{tacticsUser=await auth\(req,db\);\}/);
 });
 test('tactics migration stores shared strategies with layers',()=>{
  assert.match(sql,/CREATE TABLE IF NOT EXISTS capt_strategies/);
