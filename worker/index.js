@@ -803,9 +803,16 @@ async function handleApi(req,env,ctx){const db=env.DB;if(!db)fail(500,'Не на
     if(!valid){await rateFail(db,key);await rateFail(db,ipkey,25);fail(401,'Неправильний логін або пароль');}
     await db.prepare('DELETE FROM login_attempts WHERE key=?').bind(key).run();const token=tokenValue(),sid=uuid(),t=now(),exp=new Date(Date.now()+7*86400000).toISOString();await db.prepare('INSERT INTO sessions(id,user_id,token_hash,created_at,expires_at,user_agent) VALUES(?,?,?,?,?,?)').bind(sid,user.id,await sha256(token),t,exp,str(req.headers.get('user-agent'),180)).run();await audit(db,user,'login','sessions',sid);return json({user:safeUser(await markHeadAppointment(db,user))},200,{'Set-Cookie':cookie(req,token)});
   }
+  // Guest CAPT access must be resolved BEFORE mandatory session authentication.
+  // Expired or missing cookies use the isolated guest API, while other API routes
+  // still require the regular GRIZZLY session.
+  if(path==='/api/tactics'||path.startsWith('/api/tactics/')){
+    let tacticsUser=null;
+    try{tacticsUser=await auth(req,db);}catch(e){if(!(e instanceof HttpError)||e.status!==401)throw e;}
+    return tacticsUser?tacticsApi(req,db,tacticsUser):guestTacticsApi(req,db);
+  }
   const user=await auth(req,db);
   if(path==='/api/planner'||path.startsWith('/api/planner/'))return plannerApi(req,db,user);
-  if(path==='/api/tactics'||path.startsWith('/api/tactics/'))return user?tacticsApi(req,db,user):guestTacticsApi(req,db);
   if(path==='/api/auth/me'&&method==='GET')return json({user:safeUser(user)});
   if(path==='/api/auth/logout'&&method==='POST'){
     const token=(req.headers.get('cookie')||'').match(/grizzly_session=([a-f0-9]{64})/)?.[1];if(token)await db.prepare('UPDATE sessions SET revoked_at=? WHERE token_hash=? AND user_id=?').bind(now(),await sha256(token),user.id).run();return json({ok:true},200,{'Set-Cookie':clearCookie(req)});
