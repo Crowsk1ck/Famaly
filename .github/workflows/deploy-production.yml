@@ -28,6 +28,10 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER_SEND_METRICS: 'false'
+      AWS_ACCESS_KEY_ID: ${{ secrets.GRIZZLY_BACKUP_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.GRIZZLY_BACKUP_R2_SECRET_ACCESS_KEY }}
+      BACKUP_BUCKET: ${{ vars.GRIZZLY_BACKUP_BUCKET }}
+      BACKUP_PASSPHRASE: ${{ secrets.GRIZZLY_BACKUP_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,25 +52,61 @@ jobs:
           npm test
       - name: Build GRIZZLY social preview PNG
         run: npm run build:social
-      - name: Apply strictly additive registration migration 0009 before deploy
+      - name: Check GRIZZLY pending D1 migrations (fail closed)
         shell: bash
         run: |
           set -euo pipefail
           grep -Fxq 'name = "famaly"' wrangler.toml
           grep -Fxq 'database_name = "grizzly-db"' wrangler.toml
           grep -Fxq 'database_id = "22bfd811-aa30-4eba-bc72-2418ef7fedd4"' wrangler.toml
-          npx wrangler d1 migrations list grizzly-db --remote 2>&1 | tee /tmp/grizzly-register-pending.txt
-          if grep -Eq '000[1-8]_[^[:space:]]*\.sql|00(1[0-9]|[2-9][0-9])_[^[:space:]]*\.sql' /tmp/grizzly-register-pending.txt; then
-            echo "::error::Unexpected pending D1 migration; refusing automatic rollout. Inspect the migration list manually."
+          npx wrangler d1 migrations list grizzly-db --remote 2>&1 | tee /tmp/grizzly-d1-pending.txt
+          # Never apply migrations outside the approved, additive CAPT release sequence.
+          mapfile -t files < <(grep -Eo '[0-9]{4}_[A-Za-z0-9_-]+\.sql' /tmp/grizzly-d1-pending.txt | sort -u)
+          for file in "${files[@]}"; do
+            case "$file" in
+              0009_public_account_registration.sql|0010_planner.sql|0011_capt_strategies.sql|0012_capt_shared_maps.sql) ;;
+              *) echo "::error::Unexpected pending migration: $file"; exit 1 ;;
+            esac
+          done
+          : > /tmp/grizzly-release-pending.txt
+          if (( ${#files[@]} > 0 )); then printf '%s\n' "${files[@]}" > /tmp/grizzly-release-pending.txt; fi
+          echo "Expected GRIZZLY migration list inspected."
+      - name: Backup D1 privately and verify offline restore before schema changes
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s /tmp/grizzly-release-pending.txt ]]; then echo "No migrations pending"; exit 0; fi
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY BACKUP_BUCKET BACKUP_PASSPHRASE CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            test -n "${!name:-}" || { echo "::error::Missing private backup configuration: $name"; exit 1; }
+          done
+          python -m pip install --disable-pip-version-check awscli
+          umask 077
+          mkdir -p "$RUNNER_TEMP/grizzly-release"
+          BACKUP="$RUNNER_TEMP/grizzly-release/grizzly-pre-capt-$(date -u +%Y%m%dT%H%M%SZ).sql"
+          VERIFY="$RUNNER_TEMP/grizzly-release/decrypted-verify.sql"
+          trap 'rm -f "$BACKUP" "$BACKUP.enc" "$VERIFY"' EXIT
+          npx wrangler d1 export grizzly-db --remote --output "$BACKUP"
+          test -s "$BACKUP"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 310000 -in "$BACKUP" -out "$BACKUP.enc" -pass env:BACKUP_PASSPHRASE
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 310000 -in "$BACKUP.enc" -out "$VERIFY" -pass env:BACKUP_PASSPHRASE
+          cmp -s "$BACKUP" "$VERIFY"
+          python3 scripts/verify-d1-restore.py "$VERIFY"
+          aws --endpoint-url "https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com" s3 cp "$BACKUP.enc" "s3://${BACKUP_BUCKET}/d1/$(basename "$BACKUP").enc" --no-progress
+          echo "Private encrypted D1 backup uploaded and offline restore verified."
+      - name: Apply allowlisted D1 migration sequence
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -s /tmp/grizzly-release-pending.txt ]]; then
+            npx wrangler d1 migrations apply grizzly-db --remote
+          fi
+          npx wrangler d1 migrations list grizzly-db --remote | tee /tmp/grizzly-after-migrations.txt
+          if grep -Eq '00(09|1[0-2])_[A-Za-z0-9_-]+\.sql' /tmp/grizzly-after-migrations.txt; then
+            echo "::error::Release migrations still pending; refusing to deploy."
             exit 1
           fi
-          if grep -Fq '0009_public_account_registration.sql' /tmp/grizzly-register-pending.txt; then
-            npx wrangler d1 migrations apply grizzly-db --remote
-            echo "::notice::Registration schema 0009 was applied to grizzly-db"
-          else
-            echo "::notice::Registration schema has no pending migration"
-          fi
-      - name: Deploy production Worker (only approved registration migration applied above)
+      - name: Deploy production Worker (only after verified private backup and migrations)
         run: npx wrangler deploy
       - name: Verify Worker and GRIZZLY production domain
         shell: bash

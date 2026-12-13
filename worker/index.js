@@ -1,5 +1,8 @@
 /** Grizzly Family API. Runs directly on Cloudflare Workers; no server framework required. */
 import { GRIZZLY_RANK_TEMPLATES } from './rank-templates.js';
+import { plannerApi } from './planner.js';
+import { tacticsApi } from './tactics.js';
+import { botTacticsApi } from './bot-tactics.js';
 import { STATUSES, ROLES, DEFAULT_PERMISSIONS, HEAD_DEPARTMENT_PERMISSIONS, MODULES } from './policy-config.js';
 // Department workspaces reuse existing records and privileges; no parallel ledger or D1 tables.
 const DEPARTMENT_WORKSPACE_MODULES = [
@@ -735,6 +738,7 @@ export function payoutPreview(amount,rate,ids){const total=money(amount),pct=per
 
 async function handleApi(req,env,ctx){const db=env.DB;if(!db)fail(500,'Не налаштовано D1');const url=new URL(req.url),path=url.pathname,method=req.method;writeSafety(req);
   if(path==='/api/health'&&method==='GET')return json({ok:true,service:'grizzly',storage:'D1'});
+  if(path==='/api/bot/tactics'||path.startsWith('/api/bot/tactics/'))return botTacticsApi(req,env);
   if(path==='/api/public'&&method==='GET'){
     const [s,gallery,news,team,achievements,calendar]=await Promise.all([
       settings(db,true),
@@ -799,6 +803,8 @@ async function handleApi(req,env,ctx){const db=env.DB;if(!db)fail(500,'Не на
     await db.prepare('DELETE FROM login_attempts WHERE key=?').bind(key).run();const token=tokenValue(),sid=uuid(),t=now(),exp=new Date(Date.now()+7*86400000).toISOString();await db.prepare('INSERT INTO sessions(id,user_id,token_hash,created_at,expires_at,user_agent) VALUES(?,?,?,?,?,?)').bind(sid,user.id,await sha256(token),t,exp,str(req.headers.get('user-agent'),180)).run();await audit(db,user,'login','sessions',sid);return json({user:safeUser(await markHeadAppointment(db,user))},200,{'Set-Cookie':cookie(req,token)});
   }
   const user=await auth(req,db);
+  if(path==='/api/planner'||path.startsWith('/api/planner/'))return plannerApi(req,db,user);
+  if(path==='/api/tactics'||path.startsWith('/api/tactics/'))return tacticsApi(req,db,user);
   if(path==='/api/auth/me'&&method==='GET')return json({user:safeUser(user)});
   if(path==='/api/auth/logout'&&method==='POST'){
     const token=(req.headers.get('cookie')||'').match(/grizzly_session=([a-f0-9]{64})/)?.[1];if(token)await db.prepare('UPDATE sessions SET revoked_at=? WHERE token_hash=? AND user_id=?').bind(now(),await sha256(token),user.id).run();return json({ok:true},200,{'Set-Cookie':clearCookie(req)});

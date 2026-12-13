@@ -535,7 +535,7 @@ function sidebar(){
  let current='';
  const activeGroup=nav.find(n=>n.id===state.route)?.group;
  const collapsed=group=>group!==activeGroup&&Boolean(state.navCollapsed?.[group]??COMPACT_NAV_GROUPS.includes(group));
- return `<aside class="sidebar" id="gr-panel-navigation"><div class="sidebrand"><div class="brand"><span class="brand-mark">🐻</span>GRIZZLY</div><span class="sub">FAMILY CONTROL</span></div><nav class="side-scroll"><a class="sideitem" href="/?view=public#home"><span class="ni">↗</span> Публічний сайт</a>${nav.filter(visible).map(n=>{
+ return `<aside class="sidebar" id="gr-panel-navigation"><div class="sidebrand"><div class="brand"><span class="brand-mark">🐻</span>GRIZZLY</div><span class="sub">FAMILY CONTROL</span></div><nav class="side-scroll"><a class="sideitem" href="/?view=public#home"><span class="ni">↗</span> Публічний сайт</a><a class="sideitem" href="/tactics/"><span class="ni">◎</span> CAPT планер</a><a class="sideitem" href="/planner/"><span class="ni">◷</span> Планувальник</a>${nav.filter(visible).map(n=>{
   let group='';
   if(n.group!==current){
    current=n.group;
