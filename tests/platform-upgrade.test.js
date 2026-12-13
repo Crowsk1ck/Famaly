@@ -49,14 +49,21 @@ test('public gallery sorting only uses fields in the public whitelist',()=>{
  assert.match(backend,/evidence:r\.evidence,created_at:r\.created_at,extra:/);
 });
 
-test('deployment runs tests and only permits a guarded additive registration migration 0009',()=>{
+test('deployment runs tests and only permits reviewed migrations after private D1 backup',()=>{
  assert.match(deploy,/npm test/);
  assert.match(deploy,/wrangler deploy/);
  assert.match(deploy,/grizzly-production-deploy/);
  assert.match(deploy,/database_id = "22bfd811-aa30-4eba-bc72-2418ef7fedd4"/);
  assert.match(deploy,/migrations list grizzly-db --remote/);
  assert.match(deploy,/0009_public_account_registration\.sql/);
- assert.match(deploy,/Unexpected pending D1 migration/);
+ assert.match(deploy,/Unexpected pending migration/);
+ assert.match(deploy,/0010_planner\\.sql/);
+ assert.match(deploy,/0011_capt_strategies\\.sql/);
+ assert.match(deploy,/0012_capt_shared_maps\\.sql/);
+ assert.match(deploy,/verify-d1-restore\\.py/);
+ assert.match(deploy,/openssl enc -aes-256-cbc/);
+ assert.match(deploy,/s3 cp/);
+ assert.ok(deploy.indexOf('Backup D1 privately')<deploy.indexOf('Apply allowlisted D1 migration sequence'));
  assert.match(deploy,/migrations apply grizzly-db --remote/);
  assert.doesNotMatch(deploy,/wrangler d1 migrations apply [^\n]*--local/);
 });
