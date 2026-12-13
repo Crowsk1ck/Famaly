@@ -3,7 +3,7 @@ const CATEGORIES=new Set(['event','capt','training','meeting','task','other']);
 const STATUSES=new Set(['planned','active','done','cancelled']);
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
 const error=(status,message)=>json({error:message},status);
-const iso=value=>typeof value==='string'&&/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2})?Z$/.test(value)&&Number.isFinite(Date.parse(value))?value:null;
+const iso=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z$/.test(value)&&Number.isFinite(Date.parse(value))?value:null;
 const clean=(v,n)=>String(v??'').trim().slice(0,n);
 const manage=user=>user?.role==='leader'||user?.role==='deputy'||user?.role==='head';
 export async function plannerApi(req,db,user){
