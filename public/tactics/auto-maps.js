@@ -5,6 +5,7 @@
 'use strict';
 const CAPT_DEFAULT_MAPS=Object.freeze({
   church:'/tactics/maps/church.webp',
+  rockford:'/tactics/maps/rockford.webp',
   factory:'/tactics/maps/factory.webp',
   mirror:'/tactics/maps/mirror.webp',
   paleto:'/tactics/maps/paleto.webp',
@@ -14,6 +15,7 @@ const CAPT_DEFAULT_MAPS=Object.freeze({
 });
 const CAPT_MAPS_BY_LOCATION=Object.freeze({
   church:'church',
+  rockford:'rockford',
   factory:'factory',
   mirror:'mirror',
   paleto:'paleto',
