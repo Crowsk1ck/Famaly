@@ -3,7 +3,7 @@ const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Cont
 const err=(code,msg)=>json({error:msg},code);
 const trim=(v,n)=>String(v??'').trim().slice(0,n);
 const locations=new Set(['muraveynik','church','factory','farm','motel','mirror','paleto','pier','rebel','sandy','tatushka','windmills','yaki','other']);
-const types=new Set(['marker','line','arrow','circle','sector','text']);
+const types=new Set(['marker','line','arrow','circle','sector','text','pen']);
 const phases=new Set(['preparation','attack','defense','rotation']);
 const mapUrlValid=v=>v===''||(/^https:\/\/i\.ibb\.co\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp)$/i.test(v)&&v.length<=500);
 // Every signed-in GRIZZLY member can draw on shared plans; only the author or leadership can delete.
@@ -24,7 +24,17 @@ export function validate(data){
   const color=/^#[0-9a-f]{6}$/i.test(item.color)?item.color:'#60a5fa';
   const layerPhase=item.phase??'preparation';if(!phases.has(layerPhase))throw Error('Невідомий етап об’єкта '+index);
   const width=Number(item.width??3);if(!Number.isFinite(width)||width<1||width>10)throw Error('Некоректна товщина');
-  return {id:trim(item.id||crypto.randomUUID(),60),type:item.type,x,y,x2,y2,radius,angle,spread,color,width,phase:layerPhase,label:trim(item.label,90)};
+  let points;
+  if(item.type==='pen'){
+   if(!Array.isArray(item.points)||item.points.length<2||item.points.length>300)throw Error('Маркер має містити від 2 до 300 точок');
+   points=item.points.map((p,j)=>{
+    if(!p||typeof p!=='object'||Array.isArray(p))throw Error('Некоректна точка маркера '+j);
+    const px=Number(p.x),py=Number(p.y);
+    if(![px,py].every(n=>Number.isFinite(n)&&n>=0&&n<=1))throw Error('Точка маркера за межами карти');
+    return {x:Math.round(px*10000)/10000,y:Math.round(py*10000)/10000};
+   });
+  }
+  return {id:trim(item.id||crypto.randomUUID(),60),type:item.type,x,y,x2,y2,radius,angle,spread,color,width,phase:layerPhase,label:trim(item.label,90),...(points?{points}:{})};
  });
  const payload=JSON.stringify(layers);
  if(payload.length>180000)throw Error('Завелика стратегія');
