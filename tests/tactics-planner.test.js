@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {tacticsApi} from '../worker/tactics.js';
+import {botTacticsApi} from '../worker/bot-tactics.js';
+import {createHmac} from 'node:crypto';
 
 const source=readFileSync(new URL('../worker/index.js',import.meta.url),'utf8');
 const sql=readFileSync(new URL('../migrations/0011_capt_strategies.sql',import.meta.url),'utf8');
@@ -39,4 +41,48 @@ test('invalid coordinates are rejected before D1 insert',async()=>{
  const payload={title:'Test',location:'church',layers:[{type:'marker',x:-2,y:0.2}]};
  const response=await tacticsApi(new Request('https://grizzly-family.online/api/tactics',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)}),createDb(),user);
  assert.equal(response.status,400);
+});
+
+test('shared map migration adds map_url field',()=>{
+ const migration=readFileSync(new URL('../migrations/0012_capt_shared_maps.sql',import.meta.url),'utf8');
+ assert.match(migration,/ALTER TABLE capt_strategies ADD COLUMN map_url/);
+});
+test('tactical objects retain their separate phase and map link',async()=>{
+ let insert,values;
+ const db={prepare(sql){insert=sql;return {bind(...args){values=args;return this},async run(){return {success:true}}}}};
+ const user={role:'leader',id:'leader-1'};
+ const payload={title:'Захист',location:'church',map_url:'https://i.ibb.co/example/map.png',layers:[{type:'arrow',x:0.1,y:0.2,x2:0.3,y2:0.4,phase:'defense',width:5}]};
+ const response=await tacticsApi(new Request('https://grizzly-family.online/api/tactics',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)}),db,user);
+ assert.equal(response.status,201);
+ assert.match(insert,/map_url/);
+ assert.equal(values[4],payload.map_url);
+ const layers=JSON.parse(values[7]);assert.equal(layers[0].phase,'defense');assert.equal(layers[0].width,5);
+});
+test('unapproved map hosts are not persisted',async()=>{
+ const user={role:'leader',id:'leader-1'},db=createDb();
+ const payload={title:'Test',location:'church',map_url:'https://example.com/image.png',layers:[]};
+ const response=await tacticsApi(new Request('https://grizzly-family.online/api/tactics',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)}),db,user);
+ assert.equal(response.status,400);
+});
+test('bot tactics endpoint refuses requests without signature',async()=>{
+ const env={BOT_TACTICS_SECRET:'a'.repeat(48),DB:createDb()};
+ const response=await botTacticsApi(new Request('https://grizzly-family.online/api/bot/tactics'),env);
+ assert.equal(response.status,401);
+});
+test('bot tactics endpoint supports signed GET and rejects writes',async()=>{
+ const secret='A'.repeat(48),path='/api/bot/tactics',time=String(Date.now()),signature=createHmac('sha256',secret).update(time+'\\nGET\\n'+path).digest('hex');
+ const env={BOT_TACTICS_SECRET:secret,DB:createDb()};
+ const headers={'x-grizzly-timestamp':time,'x-grizzly-signature':signature};
+ const good=await botTacticsApi(new Request('https://grizzly-family.online'+path,{headers}),env);
+ assert.equal(good.status,200);
+ const bad=await botTacticsApi(new Request('https://grizzly-family.online'+path,{method:'POST',headers}),env);
+ assert.equal(bad.status,405);
+});
+test('editor and Discord commands expose plan sharing and role restriction',()=>{
+ const html=readFileSync(new URL('../public/tactics/index.html',import.meta.url),'utf8');
+ const client=readFileSync(new URL('../public/tactics/tactics.js',import.meta.url),'utf8');
+ const bot=readFileSync(new URL('../integrations/discord/tactics-commands.mjs',import.meta.url),'utf8');
+ for(const id of ['copyLink','applyMap','mapUrl','resetCamera'])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(client,/new URLSearchParams\(location.search\)/);
+ assert.match(bot,/CAPT_DISCORD_ROLE_IDS/);
 });
