@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {guestTacticsApi} from '../worker/guest-tactics.js';
+import worker from '../worker/index.js';
 
 const endpoint='https://grizzly-family.online/api/tactics';
 const identifier='11111111-2222-4333-8444-555555555555';
@@ -70,8 +71,26 @@ test('guest writes are rejected once hourly quota is exhausted',async()=>{
 });
 test('guest access retains server-side same-origin guard and private API isolation',()=>{
  const index=readFileSync(new URL('../worker/index.js',import.meta.url),'utf8');
- assert.match(index,/user\?tacticsApi\(req,db,user\):guestTacticsApi\(req,db\)/);
+ assert.match(index,/tacticsUser\?tacticsApi\(req,db,tacticsUser\):guestTacticsApi\(req,db\)/);
  assert.ok(index.indexOf('writeSafety(req);')<index.indexOf('guestTacticsApi(req,db)'));
  const client=readFileSync(new URL('../public/tactics/tactics.js',import.meta.url),'utf8');
  assert.match(client,/editToken/);assert.match(client,/x-capt-edit-token/);
+});
+
+test('real Worker routes no-cookie CAPT requests to guest API rather than 401',async()=>{
+ const env={DB:{prepare(sql){return {bind(){return this},async all(){return {results:[]}},async first(){return null}}}}};
+ const response=await worker.fetch(new Request(endpoint),env,{});
+ assert.equal(response.status,200);
+ const data=await response.json();assert.equal(data.guest,true);assert.equal(data.canCreate,true);
+});
+test('real Worker preserves login requirement for unrelated private routes',async()=>{
+ const env={DB:{prepare(sql){return {bind(){return this},async all(){return {results:[]}},async first(){return null}}}}};
+ const response=await worker.fetch(new Request('https://grizzly-family.online/api/planner'),env,{});
+ assert.equal(response.status,401);
+});
+test('expired CAPT session falls back to guest access instead of locking drawing',async()=>{
+ const env={DB:{prepare(sql){return {bind(){return this},async all(){return {results:[]}},async first(){return null}}}}};
+ const response=await worker.fetch(new Request(endpoint,{headers:{cookie:'grizzly_session='+('a'.repeat(64))}}),env,{});
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).guest,true);
 });
