@@ -27,9 +27,13 @@ function paintItem(o,into=layer){
 function redraw(){layer.replaceChildren();for(const o of objects.filter(o=>(o.phase||'preparation')===phase()))paintItem(o);$('#count').textContent=objects.length+' об’єктів';}
 function pick(id){selected=id;redraw()}
 function clearDraft(){draft.replaceChildren();ghost=null}
+const MIN_ZOOM=.1,MAX_ZOOM=2.5;
 function applyZoom(){
  const w=1000/zoom,h=650/zoom;
- cameraX=Math.min(1000-w,Math.max(0,cameraX));cameraY=Math.min(650-h,Math.max(0,cameraY));
+ // Zooming below 100% must reveal the entire map centered rather than
+ // clamping the viewBox to invalid negative bounds.
+ cameraX=w>=1000?(1000-w)/2:Math.min(1000-w,Math.max(0,cameraX));
+ cameraY=h>=650?(650-h)/2:Math.min(650-h,Math.max(0,cameraY));
  view.setAttribute('viewBox',cameraX+' '+cameraY+' '+w+' '+h);
  $('#zoomLevel').textContent=Math.round(zoom*100)+'%';
 }
@@ -69,10 +73,16 @@ view.addEventListener('pointercancel',()=>{origin=null;panOrigin=null;clearDraft
 document.querySelectorAll('[data-phase]').forEach(b=>b.onclick=()=>{$('#phase').value=b.dataset.phase;syncPhase()});
 function syncPhase(){selected=null;document.querySelectorAll('[data-phase]').forEach(b=>b.classList.toggle('active',b.dataset.phase===phase()));redraw()}
 $('#phase').onchange=syncPhase;
-$('#zoomIn').onclick=()=>{zoom=Math.min(2.5,zoom+.25);applyZoom()};
-$('#zoomOut').onclick=()=>{zoom=Math.max(1,zoom-.25);applyZoom()};
+function changeZoom(delta){
+ const previous=zoom;
+ zoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,Math.round((zoom+delta)*100)/100));
+ if(previous<=1&&zoom>1){cameraX=(1000-1000/zoom)/2;cameraY=(650-650/zoom)/2}
+ applyZoom();
+}
+$('#zoomIn').onclick=()=>changeZoom(.1);
+$('#zoomOut').onclick=()=>changeZoom(-.1);
 $('#resetCamera').onclick=()=>{zoom=1;cameraX=0;cameraY=0;applyZoom()};
-view.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(1,Math.min(2.5,zoom+(e.deltaY<0?.125:-.125)));applyZoom()},{passive:false});
+view.addEventListener('wheel',e=>{e.preventDefault();changeZoom(e.deltaY<0?.1:-.1)},{passive:false});
 view.addEventListener('contextmenu',e=>e.preventDefault());
 $('#mapUpload').onchange=e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>15*1024*1024)return message('Максимальний розмір файлу — 15 МБ');if(!['image/png','image/jpeg','image/webp'].includes(file.type))return message('Підтримуються PNG, JPG, WebP');if(backgroundUrl)URL.revokeObjectURL(backgroundUrl);backgroundUrl=URL.createObjectURL(file);$('#background').setAttribute('href',backgroundUrl);$('#placeholder').setAttribute('display','none');message('Карту завантажено локально; інші учасники її не побачать')};
 function mapUrlValid(url){return !url||/^https:\/\/i\.ibb\.co\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp)$/i.test(url)}
