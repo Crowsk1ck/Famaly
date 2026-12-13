@@ -74,10 +74,8 @@ jobs:
           set -euo pipefail
           if [[ ! -s /tmp/grizzly-release-pending.txt ]]; then echo "No migrations pending"; exit 0; fi
           # D1 production storage provides built-in Time Travel. Fail closed if unavailable.
-          npx wrangler d1 info grizzly-db | tee /tmp/grizzly-d1-info.txt
-          grep -Eiq 'version[[:space:]:|]+production' /tmp/grizzly-d1-info.txt || {
-            echo "::error::D1 production storage / Time Travel is not confirmed"; exit 1;
-          }
+          # Wrangler v4 d1 info omits the legacy 'version' field.
+          # The Time Travel bookmark itself is the authoritative capability check.
           npx wrangler d1 time-travel info grizzly-db | tee /tmp/grizzly-pre-migration-bookmark.txt
           grep -Eq 'current bookmark is.*[a-fA-F0-9]{8}-' /tmp/grizzly-pre-migration-bookmark.txt || {
             echo "::error::Could not confirm a D1 Time Travel bookmark"; exit 1;
