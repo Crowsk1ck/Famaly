@@ -36,9 +36,9 @@ $('#location').addEventListener('change',()=>{
   // The selected location always opens its built-in map.
   // Optional external ImgBB maps can still be applied intentionally afterwards.
   $('#mapUrl').value='';
-  $('#newStrategy').addEventListener('click',()=>setMap(''));
-setMap('');
+  setMap('');
 });
+$('#newStrategy').addEventListener('click',()=>setMap(''));
 $('#background').addEventListener('error',()=>{
   $('#placeholder').setAttribute('display','inline');
   message('Файл карти не знайдено. Додайте /public/tactics/maps/ із ZIP у репозиторій.');
