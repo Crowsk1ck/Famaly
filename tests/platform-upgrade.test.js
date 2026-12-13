@@ -57,10 +57,10 @@ test('deployment runs tests and only permits reviewed migrations after private D
  assert.match(deploy,/migrations list grizzly-db --remote/);
  assert.match(deploy,/0009_public_account_registration\.sql/);
  assert.match(deploy,/Unexpected pending migration/);
- assert.match(deploy,/0010_planner\\.sql/);
- assert.match(deploy,/0011_capt_strategies\\.sql/);
- assert.match(deploy,/0012_capt_shared_maps\\.sql/);
- assert.match(deploy,/verify-d1-restore\\.py/);
+ assert.match(deploy,/0010_planner\.sql/);
+ assert.match(deploy,/0011_capt_strategies\.sql/);
+ assert.match(deploy,/0012_capt_shared_maps\.sql/);
+ assert.match(deploy,/verify-d1-restore\.py/);
  assert.match(deploy,/openssl enc -aes-256-cbc/);
  assert.match(deploy,/s3 cp/);
  assert.ok(deploy.indexOf('Backup D1 privately')<deploy.indexOf('Apply allowlisted D1 migration sequence'));
