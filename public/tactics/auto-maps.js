@@ -36,7 +36,8 @@ $('#location').addEventListener('change',()=>{
   // The selected location always opens its built-in map.
   // Optional external ImgBB maps can still be applied intentionally afterwards.
   $('#mapUrl').value='';
-  setMap('');
+  $('#newStrategy').addEventListener('click',()=>setMap(''));
+setMap('');
 });
 $('#background').addEventListener('error',()=>{
   $('#placeholder').setAttribute('display','inline');
