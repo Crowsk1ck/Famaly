@@ -2,6 +2,7 @@
 import { GRIZZLY_RANK_TEMPLATES } from './rank-templates.js';
 import { plannerApi } from './planner.js';
 import { tacticsApi } from './tactics.js';
+import { botTacticsApi } from './bot-tactics.js';
 import { STATUSES, ROLES, DEFAULT_PERMISSIONS, HEAD_DEPARTMENT_PERMISSIONS, MODULES } from './policy-config.js';
 // Department workspaces reuse existing records and privileges; no parallel ledger or D1 tables.
 const DEPARTMENT_WORKSPACE_MODULES = [
@@ -737,6 +738,7 @@ export function payoutPreview(amount,rate,ids){const total=money(amount),pct=per
 
 async function handleApi(req,env,ctx){const db=env.DB;if(!db)fail(500,'Не налаштовано D1');const url=new URL(req.url),path=url.pathname,method=req.method;writeSafety(req);
   if(path==='/api/health'&&method==='GET')return json({ok:true,service:'grizzly',storage:'D1'});
+  if(path==='/api/bot/tactics'||path.startsWith('/api/bot/tactics/'))return botTacticsApi(req,env);
   if(path==='/api/public'&&method==='GET'){
     const [s,gallery,news,team,achievements,calendar]=await Promise.all([
       settings(db,true),
