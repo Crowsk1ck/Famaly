@@ -68,7 +68,8 @@ jobs:
               *) echo "::error::Unexpected pending migration: $file"; exit 1 ;;
             esac
           done
-          printf '%s\n' "${files[@]}" > /tmp/grizzly-release-pending.txt
+          : > /tmp/grizzly-release-pending.txt
+          if (( ${#files[@]} > 0 )); then printf '%s\n' "${files[@]}" > /tmp/grizzly-release-pending.txt; fi
           echo "Expected GRIZZLY migration list inspected."
       - name: Backup D1 privately and verify offline restore before schema changes
         if: success()
