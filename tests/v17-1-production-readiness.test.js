@@ -25,8 +25,10 @@ function productionMock(overrides={}){
   '/api/auth/me':makeResponse({error:'Login required'},401),
   '/api/users':makeResponse({error:'Login required'},401),
   '/api/members':makeResponse({error:'Login required'},401),
+  '/api/registrations':makeResponse({error:'Login required'},401),
   '/about/':makeResponse('<html><body>ІСТОРІЯ GRIZZLY</body></html>'),
   '/join/':makeResponse('<html><body>ВСТУП GRIZZLY</body></html>'),
+  '/register/':makeResponse('<html><body>РЕЄСТРАЦІЯ GRIZZLY</body></html>'),
   ...overrides
  };
  return {
@@ -42,13 +44,13 @@ function productionMock(overrides={}){
  };
 }
 
-test('v17.1 daily monitor only performs 7 anonymous GETs and checks public data/auth barriers',async()=>{
+test('v17.1 daily monitor only performs 9 anonymous GETs and checks public data/auth barriers',async()=>{
  const {requests,fetcher}=productionMock();
  const result=await checkProduction({fetcher,base:'https://grizzly-family.online'});
  assert.equal(result.passed,true);
- assert.equal(result.readOnlyRequests,7);
+ assert.equal(result.readOnlyRequests,9);
  assert.deepEqual(requests.map(x=>x.path),[
-  '/api/health','/api/public','/api/auth/me','/api/users','/api/members','/about/','/join/'
+  '/api/health','/api/public','/api/auth/me','/api/users','/api/members','/api/registrations','/about/','/join/','/register/'
  ]);
  assert.equal(requests.every(x=>x.method==='GET'),true);
 });
@@ -61,6 +63,10 @@ test('v17.1 monitor fails closed if public API leaks a private field or anonymou
  await assert.rejects(checkProduction({fetcher:leak.fetcher}),/password_hash/);
  const open=productionMock({'/api/users':makeResponse({items:[{username:'private'}]},200)});
  await assert.rejects(checkProduction({fetcher:open.fetcher}),/Anonymous access not denied/);
+ const openRegistrations=productionMock({'/api/registrations':makeResponse({items:[{username:'private'}]},200)});
+ await assert.rejects(checkProduction({fetcher:openRegistrations.fetcher}),/Anonymous access not denied/);
+ const missingRegistration=productionMock({'/register/':makeResponse('<html><body>GRIZZLY</body></html>')});
+ await assert.rejects(checkProduction({fetcher:missingRegistration.fetcher}),/Registration page missing/);
  const insecure=productionMock({'/api/health':makeResponse({ok:true,service:'grizzly',storage:'D1'},200,{'x-frame-options':'SAMEORIGIN'})});
  await assert.rejects(checkProduction({fetcher:insecure.fetcher}),/missing x-frame-options/);
 });
