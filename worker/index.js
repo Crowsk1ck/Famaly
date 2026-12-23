@@ -1763,7 +1763,14 @@ export default {
   else await task;
  },
  async fetch(req,env,ctx){try{
-  const res=new URL(req.url).pathname.startsWith('/api/')?
+  const pathname=new URL(req.url).pathname;
+  if ((req.method === 'GET' || req.method === 'HEAD') && (pathname === '/discord' || pathname === '/discord/')) {
+   return securityResponse(new Response(null, {
+    status: 302,
+    headers: { Location: 'https://dsc.gg/grizzly-ng', 'Cache-Control': 'no-store' }
+   }));
+  }
+  const res=pathname.startsWith('/api/')?
    await handleApi(req,env,ctx):await publicHtml(req,env);
   return securityResponse(res);
  }catch(err){
